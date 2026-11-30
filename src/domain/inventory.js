@@ -1,0 +1,359 @@
+
+import { DomainError } from "./errors.js";
+import { newId, newReference } from "./ids.js";
+import { WaitlistQueue } from "./waitlistQueue.js";
+
+export function createStore() {
+  return {
+    events: new Map(),
+    bookings: new Map(),
+    bookingsByReference: new Map(),
+    waitlists: new Map()
+  };
+}
+
+
+export function createEvent(store, { name }) {
+  if (!store || !(store.events instanceof Map)) {
+    throw new DomainError(
+      "A valid inventory store is required.",
+      "VALIDATION"
+    );
+  }
+
+  if (typeof name !== "string" || name.trim().length === 0) {
+    throw new DomainError(
+      "Event name is required.",
+      "VALIDATION"
+    );
+  }
+
+  const event = {
+    id: newId(),
+    name: name.trim(),
+    tiers: new Map()
+  };
+
+  store.events.set(event.id, event);
+
+  return event;
+}
+
+
+export function addTier(store, eventId, { name, capacity, priceKobo }) {
+  const event = store.events.get(eventId);
+
+  if (!event) {
+    throw new DomainError(
+      "Event not found.",
+      "NOT_FOUND"
+    );
+  }
+
+  if (typeof name !== "string" || name.trim().length === 0) {
+    throw new DomainError(
+      "Ticket tier name is required.",
+      "VALIDATION"
+    );
+  }
+
+  if (!Number.isSafeInteger(capacity) || capacity <= 0) {
+    throw new DomainError(
+      "Capacity must be a positive whole number.",
+      "VALIDATION"
+    );
+  }
+
+  if (!Number.isSafeInteger(priceKobo) || priceKobo < 0) {
+    throw new DomainError(
+      "Ticket price must be a non-negative whole number of kobo.",
+      "VALIDATION"
+    );
+  }
+
+  const tier = {
+    id: newId(),
+    eventId,
+    name: name.trim(),
+    capacity,
+    available: capacity,
+    priceKobo
+  };
+
+  event.tiers.set(tier.id, tier);
+
+  store.waitlists.set(tier.id, new WaitlistQueue());
+
+  return tier;
+}
+
+
+export function bookTickets(store, eventId, tierId, bookingDetails) {
+  if (
+    !store ||
+    !(store.events instanceof Map) ||
+    !(store.bookings instanceof Map) ||
+    !(store.bookingsByReference instanceof Map)
+  ) {
+    throw new DomainError(
+      "A valid inventory store is required.",
+      "VALIDATION"
+    );
+  }
+
+  const event = store.events.get(eventId);
+
+  if (!event) {
+    throw new DomainError(
+      "Event not found.",
+      "NOT_FOUND"
+    );
+  }
+
+  const tier = event.tiers.get(tierId);
+
+  if (!tier) {
+    throw new DomainError(
+      "Ticket tier not found.",
+      "NOT_FOUND"
+    );
+  }
+
+  if (!bookingDetails || typeof bookingDetails !== "object") {
+    throw new DomainError(
+      "Booking details are required.",
+      "VALIDATION"
+    );
+  }
+
+  const { attendeeName, quantity } = bookingDetails;
+
+  if (
+    typeof attendeeName !== "string" ||
+    attendeeName.trim().length === 0
+  ) {
+    throw new DomainError(
+      "Attendee name is required.",
+      "VALIDATION"
+    );
+  }
+
+  if (
+    !Number.isSafeInteger(quantity) ||
+    quantity < 1 ||
+    quantity > 10
+  ) {
+    throw new DomainError(
+      "You can book between 1 and 10 tickets.",
+      "VALIDATION"
+    );
+  }
+
+  if (tier.available < quantity) {
+    throw new DomainError(
+      "There are not enough tickets available.",
+      "SOLD_OUT"
+    );
+  }
+
+  const totalPriceKobo = tier.priceKobo * quantity;
+
+  if (!Number.isSafeInteger(totalPriceKobo)) {
+    throw new DomainError(
+      "Booking total exceeds the supported amount.",
+      "VALIDATION"
+    );
+  }
+
+  let reference;
+
+  do {
+    reference = newReference();
+  } while (store.bookingsByReference.has(reference));
+
+  const booking = {
+    id: newId(),
+    reference,
+    eventId,
+    tierId,
+    attendeeName: attendeeName.trim(),
+    quantity,
+    totalPriceKobo,
+    status: "CONFIRMED"
+  };
+
+  // Update inventory only after all validation succeeds.
+  tier.available -= quantity;
+
+  store.bookings.set(booking.id, booking);
+  store.bookingsByReference.set(reference, booking);
+
+  return booking;
+}
+
+
+export function cancelBooking(store, bookingId) {
+  if (
+    !store ||
+    !(store.bookings instanceof Map) ||
+    !(store.events instanceof Map)
+  ) {
+    throw new DomainError(
+      "A valid inventory store is required.",
+      "VALIDATION"
+    );
+  }
+
+  const booking = store.bookings.get(bookingId);
+
+  if (!booking) {
+    throw new DomainError(
+      "Booking not found.",
+      "NOT_FOUND"
+    );
+  }
+
+  if (booking.status === "CANCELLED") {
+    throw new DomainError(
+      "This booking has already been cancelled.",
+      "VALIDATION"
+    );
+  }
+
+  const event = store.events.get(booking.eventId);
+  const tier = event?.tiers.get(booking.tierId);
+
+  if (!tier) {
+    throw new DomainError(
+      "The ticket tier associated with this booking was not found.",
+      "NOT_FOUND"
+    );
+  }
+
+  // Restore the tickets before marking the booking as cancelled.
+  tier.available += booking.quantity;
+  booking.status = "CANCELLED";
+
+  return booking;
+}
+
+
+export function findBookingByReference(store, reference) {
+  if (!store || !(store.bookingsByReference instanceof Map)) {
+    throw new DomainError(
+      "A valid inventory store is required.",
+      "VALIDATION"
+    );
+  }
+
+  if (typeof reference !== "string" || reference.trim().length === 0) {
+    throw new DomainError(
+      "A valid booking reference is required.",
+      "VALIDATION"
+    );
+  }
+
+  const booking = store.bookingsByReference.get(
+    reference.trim().toUpperCase()
+  );
+
+  if (!booking) {
+    throw new DomainError(
+      "Booking not found.",
+      "NOT_FOUND"
+    );
+  }
+
+  return booking;
+}
+
+
+export function joinWaitlist(store, eventId, tierId, waitlistDetails) {
+  if (
+    !store ||
+    !(store.events instanceof Map) ||
+    !(store.waitlists instanceof Map)
+  ) {
+    throw new DomainError(
+      "A valid inventory store is required.",
+      "VALIDATION"
+    );
+  }
+
+  const event = store.events.get(eventId);
+
+  if (!event) {
+    throw new DomainError(
+      "Event not found.",
+      "NOT_FOUND"
+    );
+  }
+
+  const tier = event.tiers.get(tierId);
+
+  if (!tier) {
+    throw new DomainError(
+      "Ticket tier not found.",
+      "NOT_FOUND"
+    );
+  }
+
+  if (!waitlistDetails || typeof waitlistDetails !== "object") {
+    throw new DomainError(
+      "Waitlist details are required.",
+      "VALIDATION"
+    );
+  }
+
+  const { attendeeName, quantity } = waitlistDetails;
+
+  if (
+    typeof attendeeName !== "string" ||
+    attendeeName.trim().length === 0
+  ) {
+    throw new DomainError(
+      "Attendee name is required.",
+      "VALIDATION"
+    );
+  }
+
+  if (
+    !Number.isSafeInteger(quantity) ||
+    quantity < 1 ||
+    quantity > 10
+  ) {
+    throw new DomainError(
+      "You can request between 1 and 10 tickets.",
+      "VALIDATION"
+    );
+  }
+
+  if (tier.available >= quantity) {
+    throw new DomainError(
+      "Tickets are currently available. Please make a booking.",
+      "VALIDATION"
+    );
+  }
+
+  const queue = store.waitlists.get(tierId);
+
+  if (!queue) {
+    throw new DomainError(
+      "Waitlist not found for this ticket tier.",
+      "NOT_FOUND"
+    );
+  }
+
+  const entry = {
+    id: newId(),
+    eventId,
+    tierId,
+    attendeeName: attendeeName.trim(),
+    quantity,
+    joinedAt: new Date().toISOString()
+  };
+
+  queue.enqueue(entry);
+
+  return entry;
+}
