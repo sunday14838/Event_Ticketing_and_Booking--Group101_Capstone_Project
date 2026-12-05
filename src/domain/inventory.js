@@ -13,7 +13,29 @@ export function createStore() {
 }
 
 
-export function createEvent(store, { name }) {
+function isValidIsoDate(value) {
+  if (typeof value !== "string") {
+    return false;
+  }
+
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?$/.exec(value);
+
+  if (!match || !Number.isFinite(Date.parse(value))) {
+    return false;
+  }
+
+  const [year, month, day] = match[1].split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+
+export function createEvent(store, details) {
   if (!store || !(store.events instanceof Map)) {
     throw new DomainError(
       "A valid inventory store is required.",
@@ -21,16 +43,45 @@ export function createEvent(store, { name }) {
     );
   }
 
-  if (typeof name !== "string" || name.trim().length === 0) {
+  if (!details || typeof details !== "object" || Array.isArray(details)) {
+    throw new DomainError("Event details are required.", "VALIDATION");
+  }
+
+  const { name, title, city, venue, date } = details;
+  const eventTitle = title ?? name;
+  const hasBuildTwoDetails = title !== undefined;
+
+  if (typeof eventTitle !== "string" || eventTitle.trim().length === 0) {
     throw new DomainError(
-      "Event name is required.",
+      "Event title is required.",
+      "VALIDATION"
+    );
+  }
+
+  if (
+    hasBuildTwoDetails &&
+    (
+      typeof city !== "string" ||
+      city.trim().length === 0 ||
+      typeof venue !== "string" ||
+      venue.trim().length === 0 ||
+      !isValidIsoDate(date)
+    )
+  ) {
+    throw new DomainError(
+      "A valid city, venue, and ISO date are required.",
       "VALIDATION"
     );
   }
 
   const event = {
     id: newId(),
-    name: name.trim(),
+    name: eventTitle.trim(),
+    title: eventTitle.trim(),
+    city: typeof city === "string" ? city.trim() : undefined,
+    venue: typeof venue === "string" ? venue.trim() : undefined,
+    date,
+    published: false,
     tiers: new Map()
   };
 
@@ -39,8 +90,106 @@ export function createEvent(store, { name }) {
   return event;
 }
 
+export function publishEvent(store, eventId) {
+  if (!store || !(store.events instanceof Map)) {
+    throw new DomainError(
+      "A valid inventory store is required.",
+      "VALIDATION"
+    );
+  }
 
-export function addTier(store, eventId, { name, capacity, priceKobo }) {
+  const event = store.events.get(eventId);
+
+  if (!event) {
+    throw new DomainError("Event not found.", "NOT_FOUND");
+  }
+
+  if (!(event.tiers instanceof Map) || event.tiers.size === 0) {
+    throw new DomainError(
+      "An event must have at least one ticket tier before publishing.",
+      "INVALID_STATE"
+    );
+  }
+
+  event.published = true;
+
+  return event;
+}
+
+export function unpublishEvent(store, eventId) {
+  if (!store || !(store.events instanceof Map)) {
+    throw new DomainError(
+      "A valid inventory store is required.",
+      "VALIDATION"
+    );
+  }
+
+  const event = store.events.get(eventId);
+
+  if (!event) {
+    throw new DomainError("Event not found.", "NOT_FOUND");
+  }
+
+  event.published = false;
+
+  return event;
+}
+
+export function listEventSummaries(store, options = {}) {
+  if (!store || !(store.events instanceof Map)) {
+    throw new DomainError(
+      "A valid inventory store is required.",
+      "VALIDATION"
+    );
+  }
+
+  if (!options || typeof options !== "object" || Array.isArray(options)) {
+    throw new DomainError("Event list options must be an object.", "VALIDATION");
+  }
+
+  const { publishedOnly = true } = options;
+
+  if (typeof publishedOnly !== "boolean") {
+    throw new DomainError(
+      "publishedOnly must be a boolean.",
+      "VALIDATION"
+    );
+  }
+
+  const summaries = [];
+
+  for (const event of store.events.values()) {
+    if (publishedOnly && !event.published) {
+      continue;
+    }
+
+    summaries.push({
+      id: event.id,
+      title: event.title ?? event.name,
+      city: event.city,
+      venue: event.venue,
+      date: event.date,
+      published: event.published === true,
+      tiers: Array.from(event.tiers.values(), (tier) => ({
+        id: tier.id,
+        name: tier.name,
+        priceCents: tier.priceCents ?? tier.priceKobo,
+        available: tier.available
+      }))
+    });
+  }
+
+  return summaries;
+}
+
+export function addTier(store, eventId, tierDetails) {
+  if (!store || !(store.events instanceof Map)) {
+    throw new DomainError(
+      "A valid inventory store is required.",
+      "VALIDATION"
+    );
+  }
+
   const event = store.events.get(eventId);
 
   if (!event) {
@@ -49,6 +198,13 @@ export function addTier(store, eventId, { name, capacity, priceKobo }) {
       "NOT_FOUND"
     );
   }
+
+  if (!tierDetails || typeof tierDetails !== "object") {
+    throw new DomainError("Ticket tier details are required.", "VALIDATION");
+  }
+
+  const { name, capacity } = tierDetails;
+  const price = tierDetails.priceCents ?? tierDetails.priceKobo;
 
   if (typeof name !== "string" || name.trim().length === 0) {
     throw new DomainError(
@@ -64,9 +220,9 @@ export function addTier(store, eventId, { name, capacity, priceKobo }) {
     );
   }
 
-  if (!Number.isSafeInteger(priceKobo) || priceKobo < 0) {
+  if (!Number.isSafeInteger(price) || price < 0) {
     throw new DomainError(
-      "Ticket price must be a non-negative whole number of kobo.",
+      "Ticket price must be a non-negative whole number of cents.",
       "VALIDATION"
     );
   }
@@ -77,7 +233,9 @@ export function addTier(store, eventId, { name, capacity, priceKobo }) {
     name: name.trim(),
     capacity,
     available: capacity,
-    priceKobo
+    sold: 0,
+    priceCents: price,
+    priceKobo: price
   };
 
   event.tiers.set(tier.id, tier);
@@ -178,12 +336,14 @@ export function bookTickets(store, eventId, tierId, bookingDetails) {
     tierId,
     attendeeName: attendeeName.trim(),
     quantity,
+    totalPriceCents: totalPriceKobo,
     totalPriceKobo,
     status: "CONFIRMED"
   };
 
   // Update inventory only after all validation succeeds.
   tier.available -= quantity;
+  tier.sold += quantity;
 
   store.bookings.set(booking.id, booking);
   store.bookingsByReference.set(reference, booking);
@@ -232,6 +392,7 @@ export function cancelBooking(store, bookingId) {
 
   // Restore the tickets before marking the booking as cancelled.
   tier.available += booking.quantity;
+  tier.sold -= booking.quantity;
   booking.status = "CANCELLED";
 
   return booking;
