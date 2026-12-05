@@ -31,7 +31,11 @@ const ERROR_STATUS = {
   REQUEST_TOO_LARGE: 413,
   INVALID_TRANSITION: 409,
   INVALID_STATE: 409,
-  NOT_FOUND: 404
+  NOT_FOUND: 404,
+  UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  SOLD_OUT: 409,
+  PAYMENT_DECLINED: 402
 };
 
 function sendJson(response, status, value, headOnly = false) {
@@ -168,13 +172,91 @@ function sendStaticFile(response, file, headOnly = false) {
   response.end(headOnly ? undefined : file.body);
 }
 
-export function createApp({ publicDir = DEFAULT_PUBLIC_DIR } = {}) {
+export function createApp({
+  publicDir = DEFAULT_PUBLIC_DIR,
+  eventService,
+  bookingService
+} = {}) {
   const router = createRouter();
 
   router.add("GET", "/health", () => ({
     status: 200,
     body: { status: "ok" }
   }));
+
+  if (eventService || bookingService) {
+    if (!eventService || !bookingService) {
+      throw new TypeError("Both event and booking services are required.");
+    }
+
+    router.add("POST", "/api/events", async ({ request, body }) => ({
+      status: 201,
+      body: await eventService.createEvent(
+        request.headers["x-user-id"],
+        body
+      )
+    }));
+
+    router.add("POST", "/api/events/:id/tiers", async ({ request, params, body }) => ({
+      status: 201,
+      body: await eventService.addTier(
+        request.headers["x-user-id"],
+        params.id,
+        body
+      )
+    }));
+
+    router.add("POST", "/api/events/:id/publish", async ({ request, params }) => ({
+      status: 200,
+      body: await eventService.publishEvent(
+        request.headers["x-user-id"],
+        params.id
+      )
+    }));
+
+    router.add("GET", "/api/events", async ({ query }) => {
+      const criteria = {};
+
+      for (const key of ["q", "city", "from", "to", "maxPriceCents", "onlyAvailable"]) {
+        if (query.has(key)) {
+          criteria[key] = query.get(key);
+        }
+      }
+
+      return {
+        status: 200,
+        body: await eventService.listEvents(
+          criteria,
+          query.get("sortBy") ?? "date"
+        )
+      };
+    });
+
+    router.add("POST", "/api/bookings", async ({ request, body }) => ({
+      status: 201,
+      body: await bookingService.createBooking(
+        request.headers["x-user-id"],
+        body
+      )
+    }));
+
+    router.add("POST", "/api/bookings/:reference/pay", async ({ request, params, body }) => ({
+      status: 200,
+      body: await bookingService.payBooking(
+        request.headers["x-user-id"],
+        params.reference,
+        body
+      )
+    }));
+
+    router.add("POST", "/api/bookings/:reference/cancel", async ({ request, params }) => ({
+      status: 200,
+      body: await bookingService.cancelBooking(
+        request.headers["x-user-id"],
+        params.reference
+      )
+    }));
+  }
 
   return async function app(request, response) {
     const headOnly = request.method === "HEAD";
