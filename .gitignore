@@ -45,4 +45,5 @@ build/
 # Custom ignored files
 docs/*
 !docs/architecture.md
+!docs/api-examples.md
 README.md
