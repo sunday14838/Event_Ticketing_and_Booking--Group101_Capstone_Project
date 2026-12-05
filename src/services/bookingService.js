@@ -66,10 +66,6 @@ export function createBookingService(repository, paymentGateway) {
         throw new DomainError("Tickets can only be booked for published events.", "INVALID_STATE");
       }
 
-      if (tier.available < quantity) {
-        throw new DomainError("There are not enough tickets available.", "SOLD_OUT");
-      }
-
       const totalPriceCents = tier.priceCents * quantity;
 
       if (!Number.isSafeInteger(totalPriceCents)) {
@@ -81,6 +77,8 @@ export function createBookingService(repository, paymentGateway) {
       do {
         reference = newReference();
       } while (await repository.getBooking(reference));
+
+      await repository.reserveSeats(tier.id, quantity);
 
       const booking = {
         id: newId(),
@@ -94,11 +92,6 @@ export function createBookingService(repository, paymentGateway) {
       };
 
       await repository.createBooking(booking);
-      await repository.updateTier({
-        ...tier,
-        available: tier.available - quantity,
-        sold: tier.sold + quantity
-      });
 
       return booking;
     },
