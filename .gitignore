@@ -43,5 +43,6 @@ build/
 *.backup
 
 # Custom ignored files
-docs/
+docs/*
+!docs/architecture.md
 README.md

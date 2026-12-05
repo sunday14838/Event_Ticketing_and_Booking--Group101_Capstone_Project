@@ -1,0 +1,250 @@
+import { readFile, realpath, stat } from "node:fs/promises";
+import { createServer } from "node:http";
+import { dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { DomainError } from "../domain/errors.js";
+import { createRouter } from "./router.js";
+
+const DEFAULT_PUBLIC_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../public"
+);
+const MAX_JSON_BYTES = 1024 * 1024;
+const CONTENT_TYPES = {
+  ".css": "text/css; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".ico": "image/x-icon",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".txt": "text/plain; charset=utf-8",
+  ".webp": "image/webp"
+};
+const ERROR_STATUS = {
+  INVALID_JSON: 400,
+  INVALID_PATH: 400,
+  VALIDATION: 400,
+  REQUEST_TOO_LARGE: 413,
+  INVALID_TRANSITION: 409,
+  INVALID_STATE: 409,
+  NOT_FOUND: 404
+};
+
+function sendJson(response, status, value, headOnly = false) {
+  const body = Buffer.from(JSON.stringify(value));
+
+  response.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "content-length": body.length
+  });
+  response.end(headOnly ? undefined : body);
+}
+
+function sendError(response, error, headOnly = false) {
+  const knownError = error instanceof DomainError;
+
+  if (!knownError) {
+    console.error(error);
+  }
+
+  const code = knownError ? error.code : "INTERNAL_ERROR";
+  const message = knownError ? error.message : "An internal server error occurred.";
+  sendJson(
+    response,
+    knownError ? (ERROR_STATUS[code] ?? 400) : 500,
+    { error: { code, message } },
+    headOnly
+  );
+}
+
+async function readJsonBody(request) {
+  const contentType = request.headers["content-type"]?.split(";")[0].trim().toLowerCase();
+
+  if (
+    contentType !== "application/json" &&
+    !contentType?.endsWith("+json")
+  ) {
+    return undefined;
+  }
+
+  const chunks = [];
+  let totalBytes = 0;
+
+  for await (const chunk of request) {
+    totalBytes += chunk.length;
+
+    if (totalBytes > MAX_JSON_BYTES) {
+      throw new DomainError(
+        "JSON request body is too large.",
+        "REQUEST_TOO_LARGE"
+      );
+    }
+
+    chunks.push(chunk);
+  }
+
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new DomainError("Request body must contain valid JSON.", "INVALID_JSON");
+  }
+}
+
+function isWithinDirectory(directory, target) {
+  const pathFromDirectory = relative(directory, target);
+
+  return (
+    pathFromDirectory === "" ||
+    (
+      pathFromDirectory !== ".." &&
+      !pathFromDirectory.startsWith(`..${sep}`) &&
+      !isAbsolute(pathFromDirectory)
+    )
+  );
+}
+
+async function getPublicFile(publicDir, pathname) {
+  if (pathname.includes("\\") || pathname.includes("\0")) {
+    return null;
+  }
+
+  const root = resolve(publicDir);
+  const requestedPath = pathname === "/" ? "/index.html" : pathname;
+  let candidate = resolve(root, `.${requestedPath}`);
+
+  if (!isWithinDirectory(root, candidate)) {
+    return null;
+  }
+
+  let canonicalRoot;
+  let canonicalFile;
+
+  try {
+    canonicalRoot = await realpath(root);
+    canonicalFile = await realpath(candidate);
+
+    if (!isWithinDirectory(canonicalRoot, canonicalFile)) {
+      return null;
+    }
+
+    if ((await stat(canonicalFile)).isDirectory()) {
+      candidate = resolve(canonicalFile, "index.html");
+      canonicalFile = await realpath(candidate);
+    }
+
+    if (!isWithinDirectory(canonicalRoot, canonicalFile)) {
+      return null;
+    }
+
+    const fileInfo = await stat(canonicalFile);
+
+    if (!fileInfo.isFile()) {
+      return null;
+    }
+
+    return {
+      body: await readFile(canonicalFile),
+      contentType: CONTENT_TYPES[extname(canonicalFile).toLowerCase()] ??
+        "application/octet-stream"
+    };
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
+function sendStaticFile(response, file, headOnly = false) {
+  response.writeHead(200, {
+    "content-type": file.contentType,
+    "content-length": file.body.length
+  });
+  response.end(headOnly ? undefined : file.body);
+}
+
+export function createApp({ publicDir = DEFAULT_PUBLIC_DIR } = {}) {
+  const router = createRouter();
+
+  router.add("GET", "/health", () => ({
+    status: 200,
+    body: { status: "ok" }
+  }));
+
+  return async function app(request, response) {
+    const headOnly = request.method === "HEAD";
+
+    try {
+      let url;
+
+      try {
+        url = new URL(request.url ?? "/", "http://localhost");
+      } catch {
+        throw new DomainError("Request URL is invalid.", "INVALID_PATH");
+      }
+
+      let pathname;
+
+      try {
+        pathname = decodeURIComponent(url.pathname);
+      } catch {
+        throw new DomainError("Request path is invalid.", "INVALID_PATH");
+      }
+
+      const body = await readJsonBody(request);
+      const match = router.match(request.method, pathname);
+
+      if (match) {
+        const result = await match.handler({
+          request,
+          params: match.params,
+          query: url.searchParams,
+          body
+        });
+
+        sendJson(response, result?.status ?? 200, result?.body ?? result, headOnly);
+        return;
+      }
+
+      if (pathname === "/api" || pathname.startsWith("/api/")) {
+        sendError(
+          response,
+          new DomainError("API route not found.", "NOT_FOUND"),
+          headOnly
+        );
+        return;
+      }
+
+      if (request.method === "GET" || headOnly) {
+        const file = await getPublicFile(publicDir, pathname);
+
+        if (file) {
+          sendStaticFile(response, file, headOnly);
+          return;
+        }
+      }
+
+      sendError(
+        response,
+        new DomainError("Resource not found.", "NOT_FOUND"),
+        headOnly
+      );
+    } catch (error) {
+      if (response.headersSent) {
+        response.destroy();
+        return;
+      }
+
+      sendError(response, error, headOnly);
+    }
+  };
+}
+
+export function createHttpServer(options) {
+  return createServer(createApp(options));
+}
