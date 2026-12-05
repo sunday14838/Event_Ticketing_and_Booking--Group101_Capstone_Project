@@ -1,3 +1,5 @@
+import { DomainError } from "../domain/errors.js";
+
 export function createMemoryRepository() {
   const events = new Map();
   const tiers = new Map();
@@ -33,6 +35,22 @@ export function createMemoryRepository() {
 
     async getTier(tierId) {
       return tiers.get(tierId) ?? null;
+    },
+
+    async reserveSeats(tierId, quantity) {
+      const tier = tiers.get(tierId);
+
+      if (!tier || tier.sold + quantity > tier.capacity) {
+        throw new DomainError("There are not enough tickets available.", "SOLD_OUT");
+      }
+
+      const updatedTier = {
+        ...tier,
+        sold: tier.sold + quantity,
+        available: tier.available - quantity
+      };
+      tiers.set(tierId, updatedTier);
+      return updatedTier;
     },
 
     async updateTier(tier) {
