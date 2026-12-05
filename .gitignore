@@ -41,3 +41,7 @@ build/
 # Local backups
 *.bak
 *.backup
+
+# Custom ignored files
+docs/
+README.md
