@@ -8,16 +8,38 @@ import { createSQLiteRepository } from "./repositories/sqlite.js";
 import { createEventService } from "./services/eventService.js";
 import { createBookingService } from "./services/bookingService.js";
 import { createAuthService } from "./services/authService.js";
-import { charge } from "./lib/mockPaymentGateway.js";
+import { createSeatService } from "./services/seatService.js";
+import { createWaitlistService } from "./services/waitlistService.js";
+import { systemClock } from "./lib/clock.js";
+import { startMaintenance } from "./jobs/maintenance.js";
+import { charge, refund } from "./lib/mockPaymentGateway.js";
 
 export function startServer(port = PORT) {
   const database = createConnection();
   const repository = createSQLiteRepository(database);
+  const seatService = createSeatService(repository, { clock: systemClock });
+  const waitlistService = createWaitlistService(repository, seatService, {
+    clock: systemClock
+  });
   const authService = createAuthService(repository);
   const eventService = createEventService(repository);
-  const bookingService = createBookingService(repository, { charge });
-  const server = createHttpServer({ authService, eventService, bookingService });
+  const bookingService = createBookingService(repository, { charge, refund }, {
+    clock: systemClock,
+    seatService
+  });
+  const server = createHttpServer({
+    authService,
+    eventService,
+    bookingService,
+    waitlistService
+  });
 
+  const maintenanceTimer = startMaintenance({
+    repository,
+    seatService,
+    clock: systemClock
+  });
+  server.once("close", () => clearInterval(maintenanceTimer));
   server.once("close", () => database.close());
   server.listen(port, () => {
     console.log(`Event ticketing server listening on port ${port}`);

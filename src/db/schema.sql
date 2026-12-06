@@ -42,5 +42,28 @@ CREATE TABLE IF NOT EXISTS bookings (
   total_price_cents INTEGER NOT NULL CHECK (typeof(total_price_cents) = 'integer' AND total_price_cents >= 0),
   status TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in')),
   transaction_id TEXT UNIQUE,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expired_at TEXT,
+  refund_amount_cents INTEGER CHECK (refund_amount_cents IS NULL OR (typeof(refund_amount_cents) = 'integer' AND refund_amount_cents >= 0)),
+  refund_id TEXT,
   FOREIGN KEY (tier_id, event_id) REFERENCES ticket_tiers(id, event_id)
 );
+
+CREATE TABLE IF NOT EXISTS waitlist_entries (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES events(id),
+  tier_id TEXT NOT NULL REFERENCES ticket_tiers(id),
+  attendee_id TEXT NOT NULL REFERENCES users(id),
+  quantity INTEGER NOT NULL CHECK (typeof(quantity) = 'integer' AND quantity BETWEEN 1 AND 10),
+  status TEXT NOT NULL CHECK (status IN ('waiting', 'offered', 'accepted', 'expired')),
+  joined_at TEXT NOT NULL,
+  offered_at TEXT,
+  offer_expires_at TEXT,
+  booking_reference TEXT REFERENCES bookings(reference)
+);
+
+CREATE INDEX IF NOT EXISTS waitlist_entries_queue
+  ON waitlist_entries (tier_id, status, joined_at);
+CREATE UNIQUE INDEX IF NOT EXISTS waitlist_entries_active_attendee
+  ON waitlist_entries (tier_id, attendee_id)
+  WHERE status IN ('waiting', 'offered');
