@@ -14,10 +14,15 @@ process.env.JWT_SECRET = "test-only-signing-secret";
 test("REST API supports event publishing, booking, payment retries, and cancellation", async (t) => {
   const repository = createMemoryRepository();
   const paymentRequests = [];
+  const refundRequests = [];
   const paymentGateway = {
     async charge(payment) {
       paymentRequests.push(payment);
       return charge(payment);
+    },
+    async refund(payment) {
+      refundRequests.push(payment);
+      return { success: true, refundId: "refund-test" };
     }
   };
   const server = createHttpServer({
@@ -305,6 +310,16 @@ test("REST API supports event publishing, booking, payment retries, and cancella
   );
   assert.equal(paymentRequests.length, 2);
 
+  const paidCancelResponse = await request(`/api/bookings/${booking.reference}/cancel`, {
+      method: "POST",
+      userId: "attendee-1"
+    });
+  assert.equal(paidCancelResponse.status, 200);
+  const refundedBooking = await paidCancelResponse.json();
+  assert.equal(refundedBooking.status, "refunded");
+  assert.equal(refundedBooking.refundAmountCents, 1000);
+  assert.equal(refundedBooking.refundId, "refund-test");
+  assert.equal((await repository.getTier(tier.id)).available, 3);
   await readError(
     await request(`/api/bookings/${booking.reference}/cancel`, {
       method: "POST",
@@ -328,7 +343,7 @@ test("REST API supports event publishing, booking, payment retries, and cancella
   );
   assert.equal(cancelResponse.status, 200);
   assert.equal((await cancelResponse.json()).status, "cancelled");
-  assert.equal((await repository.getTier(tier.id)).available, 1);
+  assert.equal((await repository.getTier(tier.id)).available, 3);
 
   await readError(
     await request(`/api/bookings/${unpaidBooking.reference}/pay`, {
@@ -340,6 +355,8 @@ test("REST API supports event publishing, booking, payment retries, and cancella
     "INVALID_TRANSITION"
   );
   assert.equal(paymentRequests.length, 2);
+  assert.equal(refundRequests.length, 1);
+  assert.equal(refundRequests[0].amountCents, 1000);
 
   await readError(
     await request(`/api/events/${event.id}/unpublish`, {

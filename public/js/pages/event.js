@@ -1,5 +1,13 @@
-import { createBooking, getEvent, pay } from "../api.js";
+import {
+  acceptWaitlistOffer,
+  createBooking,
+  getEvent,
+  joinWaitlist,
+  listWaitlistOffers,
+  pay
+} from "../api.js";
 import { el, formatPriceCents } from "../ui.js";
+import { getToken } from "../session.js";
 
 const eventStatus = document.querySelector("#event-status");
 const eventDetails = document.querySelector("#event-details");
@@ -17,11 +25,14 @@ const paymentError = document.querySelector("#payment-error");
 const paymentForm = document.querySelector("#payment-form");
 const paymentSuccess = document.querySelector("#payment-success");
 const payButton = document.querySelector("#pay-button");
+const offersSection = document.querySelector("#offers-section");
+const offersList = document.querySelector("#offers-list");
 
 let currentEvent = null;
 let selectedTier = null;
 let currentBooking = null;
 let holdInterval = null;
+let offerInterval = null;
 
 function formatDate(dateString) {
   return new Intl.DateTimeFormat("en-NG", {
@@ -65,11 +76,34 @@ function createTierCard(tier) {
   const button = el("button", {
     type: "button",
     className: "tier-button",
-    disabled: soldOut,
     dataset: { tierId: tier.id }
-  }, soldOut ? "Sold out" : "Choose tier");
+  }, soldOut ? "Join waitlist" : "Choose tier");
 
-  if (!soldOut) {
+  if (soldOut) {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      eventStatus.textContent = "Joining the waitlist...";
+      try {
+        await joinWaitlist({
+          eventId: currentEvent.id,
+          tierId: tier.id,
+          quantity: 1
+        });
+        eventStatus.textContent = "You joined the waitlist. We will show any offer here and in My tickets.";
+        await loadOffers();
+      } catch (error) {
+        eventStatus.textContent = error?.message ?? "Could not join this waitlist.";
+        if (error?.code === "UNAUTHENTICATED") {
+          const loginLink = el("a", {
+            href: `./login.html?next=${encodeURIComponent(`./event.html?id=${currentEvent.id}`)}`
+          }, "Log in");
+          eventStatus.append(" ", loginLink);
+        }
+      } finally {
+        button.disabled = false;
+      }
+    });
+  } else {
     button.addEventListener("click", () => chooseTier(tier));
   }
 
@@ -95,6 +129,62 @@ function renderEvent(event) {
   );
   tierList.replaceChildren(...event.tiers.map(createTierCard));
   ticketSection.hidden = false;
+  loadOffers();
+}
+
+function updateOfferCountdowns() {
+  for (const countdown of offersList.querySelectorAll("[data-expires]")) {
+    const remaining = Math.max(0, Math.ceil(
+      (Date.parse(countdown.dataset.expires) - Date.now()) / 1000
+    ));
+    countdown.textContent = remaining > 0
+      ? `Offer expires in ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`
+      : "Offer expired. Refresh My tickets for an update.";
+  }
+}
+
+async function loadOffers() {
+  if (!getToken() || !currentEvent) {
+    return;
+  }
+  try {
+    const offers = await listWaitlistOffers();
+    const eventOffers = offers.filter((offer) => offer.eventId === currentEvent.id);
+    offersSection.hidden = eventOffers.length === 0;
+    offersList.replaceChildren(...eventOffers.map((offer) => {
+      const card = el("article", { className: "ticket-card" }, [
+        el("div", {}, [
+          el("h3", { textContent: `${offer.quantity} ticket offer` }),
+          el("p", {
+            className: "countdown",
+            dataset: { expires: offer.offerExpiresAt }
+          })
+        ])
+      ]);
+      const acceptButton = el("button", { className: "button", type: "button" }, "Accept offer");
+      acceptButton.addEventListener("click", async () => {
+        acceptButton.disabled = true;
+        try {
+          currentBooking = await acceptWaitlistOffer(offer.id);
+          selectedTier = currentEvent.tiers.find((tier) => tier.id === currentBooking.tierId);
+          showCheckout();
+          await loadOffers();
+        } catch (error) {
+          eventStatus.textContent = error?.message ?? "Could not accept this offer.";
+          acceptButton.disabled = false;
+        }
+      });
+      card.appendChild(acceptButton);
+      return card;
+    }));
+    updateOfferCountdowns();
+    if (offerInterval) {
+      window.clearInterval(offerInterval);
+    }
+    offerInterval = window.setInterval(updateOfferCountdowns, 1000);
+  } catch (error) {
+    eventStatus.textContent = error?.message ?? "Could not load waitlist offers.";
+  }
 }
 
 async function loadEvent() {
@@ -162,7 +252,9 @@ function showCheckout() {
     el("p", { textContent: `Booking reference: ${currentBooking.reference}` })
   );
 
-  const expiresAt = Date.now() + (10 * 60 * 1000);
+  const expiresAt = currentBooking.createdAt
+    ? Date.parse(currentBooking.createdAt) + (15 * 60 * 1000)
+    : Date.now() + (15 * 60 * 1000);
   if (holdInterval) {
     window.clearInterval(holdInterval);
   }

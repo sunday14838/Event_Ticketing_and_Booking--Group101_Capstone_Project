@@ -39,7 +39,13 @@ const ERROR_STATUS = {
   EMAIL_TAKEN: 409,
   FORBIDDEN: 403,
   SOLD_OUT: 409,
-  PAYMENT_DECLINED: 402
+  PAYMENT_DECLINED: 402,
+  EVENT_STARTED: 409,
+  REFUND_FAILED: 502,
+  BOOKING_EXPIRED: 410,
+  OFFER_EXPIRED: 410,
+  NOT_SOLD_OUT: 409,
+  ALREADY_ON_WAITLIST: 409
 };
 
 function sendJson(response, status, value, headOnly = false) {
@@ -180,7 +186,8 @@ export function createApp({
   publicDir = DEFAULT_PUBLIC_DIR,
   eventService,
   bookingService,
-  authService
+  authService,
+  waitlistService
 } = {}) {
   const router = createRouter();
 
@@ -275,6 +282,14 @@ export function createApp({
       )
     }));
 
+    router.add("GET", "/api/bookings/:reference/refund", async ({ request, params }) => ({
+      status: 200,
+      body: await bookingService.getRefundQuote(
+        requireRole(requireUser(request), "attendee").id,
+        params.reference
+      )
+    }));
+
     router.add("POST", "/api/bookings/:reference/pay", async ({ request, params, body }) => ({
       status: 200,
       body: await bookingService.payBooking(
@@ -291,6 +306,31 @@ export function createApp({
         params.reference
       )
     }));
+
+    if (waitlistService) {
+      router.add("POST", "/api/waitlist", async ({ request, body }) => ({
+        status: 201,
+        body: await waitlistService.join(
+          requireRole(requireUser(request), "attendee").id,
+          body
+        )
+      }));
+
+      router.add("GET", "/api/waitlist/offers", async ({ request }) => ({
+        status: 200,
+        body: await waitlistService.listOffers(
+          requireRole(requireUser(request), "attendee").id
+        )
+      }));
+
+      router.add("POST", "/api/waitlist/:entryId/accept", async ({ request, params }) => ({
+        status: 201,
+        body: await waitlistService.accept(
+          requireRole(requireUser(request), "attendee").id,
+          params.entryId
+        )
+      }));
+    }
   }
 
   return async function app(request, response) {
