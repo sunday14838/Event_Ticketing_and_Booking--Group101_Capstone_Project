@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Naija Tickets - Browse Events</title>
+    <link rel="stylesheet" href="./css/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container">
+        <a class="brand" href="./index.html">Naija Tickets</a>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="page-heading">
+        <p class="eyebrow">Discover live events</p>
+        <h1>Find your next experience</h1>
+      </section>
+
+      <form id="event-filters" class="filters" role="search">
+        <div class="field">
+          <label for="search">Search</label>
+          <input id="search" name="q" type="search" placeholder="Title or venue">
+        </div>
+        <div class="field">
+          <label for="city">City</label>
+          <select id="city" name="city">
+            <option value="">All cities</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="max-price">Maximum price (₦)</label>
+          <input id="max-price" name="maxPrice" type="number" min="0" step="1" placeholder="No limit">
+        </div>
+        <div class="field">
+          <label for="sort">Sort by</label>
+          <select id="sort" name="sortBy">
+            <option value="date">Date</option>
+            <option value="price">Price: lowest first</option>
+            <option value="availability">Availability</option>
+          </select>
+        </div>
+        <button class="button" type="submit">Apply filters</button>
+      </form>
+
+      <section aria-labelledby="event-results-heading">
+        <h2 id="event-results-heading" class="section-heading">Events</h2>
+        <p id="results-status" class="status" role="status"></p>
+        <div id="event-list" class="event-grid"></div>
+      </section>
+    </main>
+
+    <script type="module" src="./js/pages/home.js"></script>
+  </body>
+</html>
