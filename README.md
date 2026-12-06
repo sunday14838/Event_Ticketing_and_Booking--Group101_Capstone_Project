@@ -81,6 +81,15 @@ Install dependencies:
 npm ci
 ```
 
+Before starting the server, set a private `JWT_SECRET` environment variable
+used to sign and verify login tokens. Do not commit the secret to the
+repository. For example, in PowerShell:
+
+```powershell
+$env:JWT_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+npm start
+```
+
 ## Available Commands
 
 | Command | Description |

@@ -41,6 +41,25 @@ body {
   min-height: 72px;
 }
 
+.site-header > .container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 72px;
+}
+
+.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.site-nav a {
+  color: var(--green);
+  font-weight: 700;
+  text-decoration: none;
+}
+
 .brand {
   color: var(--green);
   font-size: 1.25rem;
@@ -330,9 +349,84 @@ button:disabled {
   border-radius: 8px;
 }
 
+.auth-layout {
+  padding-bottom: 48px;
+}
+
+.auth-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.form-panel {
+  display: grid;
+  gap: 16px;
+  padding: 22px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgb(23 33 27 / 5%);
+}
+
+.form-panel h2,
+.form-panel h3 {
+  margin: 0;
+}
+
+.form-stack {
+  max-width: 720px;
+  margin-bottom: 18px;
+}
+
+.button-secondary {
+  color: var(--green);
+  background: var(--white);
+}
+
+.button-secondary:hover {
+  color: var(--white);
+}
+
+.button-danger {
+  background: var(--red);
+  border-color: var(--red);
+}
+
+.button-danger:hover {
+  background: #8d1b13;
+}
+
+.ticket-list {
+  display: grid;
+  gap: 14px;
+  padding-bottom: 48px;
+}
+
+.ticket-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 20px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.ticket-card h2 {
+  margin: 4px 0;
+  font-size: 1.25rem;
+}
+
+.ticket-card p {
+  margin: 4px 0;
+}
+
 @media (max-width: 850px) {
   .filters,
-  .payment-form {
+  .payment-form,
+  .auth-grid {
     grid-template-columns: 1fr 1fr;
   }
 
@@ -353,12 +447,26 @@ button:disabled {
   .filters,
   .payment-form,
   .event-grid,
-  .tier-grid {
+  .tier-grid,
+  .auth-grid {
     grid-template-columns: 1fr;
   }
 
   .header-row {
     min-height: 60px;
+  }
+
+  .site-header > .container {
+    align-items: flex-start;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    padding-block: 10px;
+  }
+
+  .site-nav {
+    gap: 12px;
+    font-size: 0.9rem;
   }
 
   .page-heading {
@@ -372,5 +480,10 @@ button:disabled {
   .tier-card .tier-button {
     grid-column: 1;
     grid-row: auto;
+  }
+
+  .ticket-card {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }

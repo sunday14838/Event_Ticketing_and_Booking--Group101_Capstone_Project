@@ -4,7 +4,9 @@ import { dirname, extname, isAbsolute, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url";
 
 import { DomainError } from "../domain/errors.js";
+import { requireRole, requireUser } from "./guards.js";
 import { createRouter } from "./router.js";
+import { registerAuthRoutes } from "../routes/auth.js";
 
 const DEFAULT_PUBLIC_DIR = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -33,6 +35,8 @@ const ERROR_STATUS = {
   INVALID_STATE: 409,
   NOT_FOUND: 404,
   UNAUTHENTICATED: 401,
+  INVALID_CREDENTIALS: 401,
+  EMAIL_TAKEN: 409,
   FORBIDDEN: 403,
   SOLD_OUT: 409,
   PAYMENT_DECLINED: 402
@@ -175,7 +179,8 @@ function sendStaticFile(response, file, headOnly = false) {
 export function createApp({
   publicDir = DEFAULT_PUBLIC_DIR,
   eventService,
-  bookingService
+  bookingService,
+  authService
 } = {}) {
   const router = createRouter();
 
@@ -184,15 +189,17 @@ export function createApp({
     body: { status: "ok" }
   }));
 
-  if (eventService || bookingService) {
-    if (!eventService || !bookingService) {
-      throw new TypeError("Both event and booking services are required.");
+  if (eventService || bookingService || authService) {
+    if (!eventService || !bookingService || !authService) {
+      throw new TypeError("Event, booking, and auth services are required.");
     }
+
+    registerAuthRoutes(router, authService);
 
     router.add("POST", "/api/events", async ({ request, body }) => ({
       status: 201,
       body: await eventService.createEvent(
-        request.headers["x-user-id"],
+        requireRole(requireUser(request), "organizer").id,
         body
       )
     }));
@@ -200,7 +207,7 @@ export function createApp({
     router.add("POST", "/api/events/:id/tiers", async ({ request, params, body }) => ({
       status: 201,
       body: await eventService.addTier(
-        request.headers["x-user-id"],
+        requireRole(requireUser(request), "organizer").id,
         params.id,
         body
       )
@@ -209,7 +216,15 @@ export function createApp({
     router.add("POST", "/api/events/:id/publish", async ({ request, params }) => ({
       status: 200,
       body: await eventService.publishEvent(
-        request.headers["x-user-id"],
+        requireRole(requireUser(request), "organizer").id,
+        params.id
+      )
+    }));
+
+    router.add("POST", "/api/events/:id/unpublish", async ({ request, params }) => ({
+      status: 200,
+      body: await eventService.unpublishEvent(
+        requireRole(requireUser(request), "organizer").id,
         params.id
       )
     }));
@@ -232,18 +247,38 @@ export function createApp({
       };
     });
 
+    router.add("GET", "/api/events/:id", async ({ params }) => ({
+      status: 200,
+      body: await eventService.getEvent(params.id)
+    }));
+
     router.add("POST", "/api/bookings", async ({ request, body }) => ({
       status: 201,
       body: await bookingService.createBooking(
-        request.headers["x-user-id"],
+        requireRole(requireUser(request), "attendee").id,
         body
+      )
+    }));
+
+    router.add("GET", "/api/bookings", async ({ request }) => ({
+      status: 200,
+      body: await bookingService.listBookings(
+        requireRole(requireUser(request), "attendee").id
+      )
+    }));
+
+    router.add("GET", "/api/bookings/:reference", async ({ request, params }) => ({
+      status: 200,
+      body: await bookingService.getBooking(
+        requireRole(requireUser(request), "attendee").id,
+        params.reference
       )
     }));
 
     router.add("POST", "/api/bookings/:reference/pay", async ({ request, params, body }) => ({
       status: 200,
       body: await bookingService.payBooking(
-        request.headers["x-user-id"],
+        requireRole(requireUser(request), "attendee").id,
         params.reference,
         body
       )
@@ -252,7 +287,7 @@ export function createApp({
     router.add("POST", "/api/bookings/:reference/cancel", async ({ request, params }) => ({
       status: 200,
       body: await bookingService.cancelBooking(
-        request.headers["x-user-id"],
+        requireRole(requireUser(request), "attendee").id,
         params.reference
       )
     }));

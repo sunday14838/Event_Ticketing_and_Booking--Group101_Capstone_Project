@@ -3,9 +3,13 @@ import assert from "node:assert/strict";
 
 import { createHttpServer } from "../src/http/app.js";
 import { charge } from "../src/lib/mockPaymentGateway.js";
+import { signToken } from "../src/lib/token.js";
 import { createMemoryRepository } from "../src/repositories/memory.js";
+import { createAuthService } from "../src/services/authService.js";
 import { createBookingService } from "../src/services/bookingService.js";
 import { createEventService } from "../src/services/eventService.js";
+
+process.env.JWT_SECRET = "test-only-signing-secret";
 
 test("REST API supports event publishing, booking, payment retries, and cancellation", async (t) => {
   const repository = createMemoryRepository();
@@ -17,6 +21,7 @@ test("REST API supports event publishing, booking, payment retries, and cancella
     }
   };
   const server = createHttpServer({
+    authService: createAuthService(repository),
     eventService: createEventService(repository),
     bookingService: createBookingService(repository, paymentGateway)
   });
@@ -33,15 +38,19 @@ test("REST API supports event publishing, booking, payment retries, and cancella
   });
 
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const tokens = new Map();
   const request = (path, {
     method = "GET",
     userId,
+    token,
     body
   } = {}) => {
     const headers = {};
 
     if (userId) {
-      headers["x-user-id"] = userId;
+      headers.authorization = `Bearer ${tokens.get(userId)}`;
+    } else if (token) {
+      headers.authorization = `Bearer ${token}`;
     }
 
     if (body !== undefined) {
@@ -63,6 +72,85 @@ test("REST API supports event publishing, booking, payment retries, and cancella
     assert.equal(typeof payload.error.message, "string");
     return payload;
   };
+  const createAccount = async (alias, email, role) => {
+    const response = await request("/api/auth/signup", {
+      method: "POST",
+      body: { email, password: "correct-horse-42", role }
+    });
+    assert.equal(response.status, 201);
+    const session = await response.json();
+    assert.equal(session.user.role, role);
+    assert.equal(Object.hasOwn(session.user, "password"), false);
+    assert.equal(Object.hasOwn(session.user, "passwordHash"), false);
+    const storedUser = await repository.getUserByEmail(email);
+    assert.notEqual(storedUser.passwordHash, "correct-horse-42");
+    assert.match(storedUser.passwordHash, /^scrypt\$/);
+    tokens.set(alias, session.token);
+    return session;
+  };
+
+  const organizer = await createAccount("organizer-1", "organizer@example.com", "organizer");
+  await createAccount("organizer-2", "organizer2@example.com", "organizer");
+  const attendee = await createAccount("attendee-1", "attendee@example.com", "attendee");
+  await createAccount("attendee-2", "attendee2@example.com", "attendee");
+  await createAccount("staff-1", "staff@example.com", "staff");
+
+  const loginResponse = await request("/api/auth/login", {
+    method: "POST",
+    body: { email: "ORGANIZER@example.com", password: "correct-horse-42" }
+  });
+  assert.equal(loginResponse.status, 200);
+  assert.equal((await loginResponse.json()).user.id, organizer.user.id);
+
+  const wrongPassword = await readError(
+    await request("/api/auth/login", {
+      method: "POST",
+      body: { email: "organizer@example.com", password: "wrong-password" }
+    }),
+    401,
+    "INVALID_CREDENTIALS"
+  );
+  const unknownEmail = await readError(
+    await request("/api/auth/login", {
+      method: "POST",
+      body: { email: "unknown@example.com", password: "wrong-password" }
+    }),
+    401,
+    "INVALID_CREDENTIALS"
+  );
+  assert.equal(wrongPassword.error.message, unknownEmail.error.message);
+
+  await readError(
+    await request("/api/auth/signup", {
+      method: "POST",
+      body: { email: "organizer@example.com", password: "another-password", role: "attendee" }
+    }),
+    409,
+    "EMAIL_TAKEN"
+  );
+  await readError(
+    await request("/api/auth/me", { token: "malformed.token.value" }),
+    401,
+    "UNAUTHENTICATED"
+  );
+  await readError(
+    await request("/api/auth/me", { token: signToken({ sub: attendee.user.id, role: "attendee" }, { expiresInSeconds: -1 }) }),
+    401,
+    "UNAUTHENTICATED"
+  );
+  const currentUserResponse = await request("/api/auth/me", { userId: "attendee-1" });
+  assert.equal(currentUserResponse.status, 200);
+  assert.equal((await currentUserResponse.json()).email, "attendee@example.com");
+
+  await readError(
+    await request("/api/events", {
+      method: "POST",
+      userId: "attendee-1",
+      body: { title: "Not allowed", city: "Lagos", venue: "Hall", date: "2027-03-20" }
+    }),
+    403,
+    "FORBIDDEN"
+  );
 
   await readError(
     await request("/api/events", {
@@ -95,6 +183,15 @@ test("REST API supports event publishing, booking, payment retries, and cancella
   await readError(
     await request(`/api/events/${event.id}/publish`, {
       method: "POST",
+      userId: "organizer-2"
+    }),
+    403,
+    "FORBIDDEN"
+  );
+
+  await readError(
+    await request(`/api/events/${event.id}/publish`, {
+      method: "POST",
       userId: "organizer-1"
     }),
     409,
@@ -104,7 +201,7 @@ test("REST API supports event publishing, booking, payment retries, and cancella
   await readError(
     await request(`/api/events/${event.id}/tiers`, {
       method: "POST",
-      userId: "someone-else",
+      userId: "organizer-2",
       body: { name: "General", priceCents: 500, capacity: 3 }
     }),
     403,
@@ -145,14 +242,34 @@ test("REST API supports event publishing, booking, payment retries, and cancella
   assert.equal(booking.totalPriceCents, 1000);
   assert.equal(booking.quantity, 2);
 
+  const ownBookings = await request("/api/bookings", { userId: "attendee-1" });
+  assert.deepEqual((await ownBookings.json()).map(({ reference }) => reference), [booking.reference]);
+  await readError(
+    await request(`/api/bookings/${booking.reference}`, { userId: "attendee-2" }),
+    404,
+    "NOT_FOUND"
+  );
+  await readError(
+    await request(`/api/bookings/${booking.reference}/cancel`, {
+      method: "POST",
+      userId: "attendee-2"
+    }),
+    404,
+    "NOT_FOUND"
+  );
+  assert.equal(
+    (await (await request(`/api/bookings/${booking.reference}`, { userId: "attendee-1" })).json()).reference,
+    booking.reference
+  );
+
   await readError(
     await request(`/api/bookings/${booking.reference}/pay`, {
       method: "POST",
       userId: "attendee-2",
       body: { decline: false }
     }),
-    403,
-    "FORBIDDEN"
+    404,
+    "NOT_FOUND"
   );
   assert.equal(paymentRequests.length, 0);
 
@@ -223,4 +340,23 @@ test("REST API supports event publishing, booking, payment retries, and cancella
     "INVALID_TRANSITION"
   );
   assert.equal(paymentRequests.length, 2);
+
+  await readError(
+    await request(`/api/events/${event.id}/unpublish`, {
+      method: "POST",
+      userId: "organizer-2"
+    }),
+    403,
+    "FORBIDDEN"
+  );
+  const unpublishResponse = await request(`/api/events/${event.id}/unpublish`, {
+    method: "POST",
+    userId: "organizer-1"
+  });
+  assert.equal(unpublishResponse.status, 200);
+  assert.equal((await unpublishResponse.json()).published, false);
+  assert.deepEqual(
+    (await (await request("/api/events?q=jazz")).json()).map(({ id }) => id),
+    []
+  );
 });

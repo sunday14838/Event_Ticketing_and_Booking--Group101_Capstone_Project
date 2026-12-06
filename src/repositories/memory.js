@@ -4,8 +4,25 @@ export function createMemoryRepository() {
   const events = new Map();
   const tiers = new Map();
   const bookings = new Map();
+  const users = new Map();
 
   return {
+    async createUser(user) {
+      if (Array.from(users.values()).some((saved) => saved.email === user.email)) {
+        throw new DomainError("An account with this email already exists.", "EMAIL_TAKEN");
+      }
+      users.set(user.id, user);
+      return user;
+    },
+
+    async getUserByEmail(email) {
+      return Array.from(users.values()).find((user) => user.email === email) ?? null;
+    },
+
+    async getUserById(userId) {
+      return users.get(userId) ?? null;
+    },
+
     async createEvent(event) {
       events.set(event.id, event);
       return event;
@@ -74,6 +91,11 @@ export function createMemoryRepository() {
 
     async getBooking(reference) {
       return bookings.get(reference.toUpperCase()) ?? null;
+    },
+
+    async listBookingsForAttendee(attendeeId) {
+      return Array.from(bookings.values())
+        .filter((booking) => booking.attendeeId === attendeeId);
     },
 
     async updateBooking(booking) {

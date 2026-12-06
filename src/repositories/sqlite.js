@@ -58,6 +58,42 @@ function insertUser(database, userId, role) {
 
 export function createSQLiteRepository(database) {
   return {
+    async createUser(user) {
+      database.exec("BEGIN IMMEDIATE");
+      try {
+        database.prepare(
+          "INSERT INTO users (id, name, email, role) VALUES (?, ?, ?, ?)"
+        ).run(user.id, user.email, user.email, user.role);
+        database.prepare(
+          "INSERT INTO user_credentials (user_id, password_hash) VALUES (?, ?)"
+        ).run(user.id, user.passwordHash);
+        database.exec("COMMIT");
+      } catch (error) {
+        database.exec("ROLLBACK");
+        if (error.code === "SQLITE_CONSTRAINT_UNIQUE") {
+          throw new DomainError("An account with this email already exists.", "EMAIL_TAKEN");
+        }
+        throw error;
+      }
+      return user;
+    },
+
+    async getUserByEmail(email) {
+      const row = database.prepare(
+        "SELECT u.id, u.email, u.role, c.password_hash FROM users u JOIN user_credentials c ON c.user_id = u.id WHERE u.email = ?"
+      ).get(email);
+      return row
+        ? { id: row.id, email: row.email, role: row.role, passwordHash: row.password_hash }
+        : null;
+    },
+
+    async getUserById(userId) {
+      const row = database.prepare(
+        "SELECT id, email, role FROM users WHERE id = ?"
+      ).get(userId);
+      return row ? { id: row.id, email: row.email, role: row.role } : null;
+    },
+
     async createEvent(event) {
       insertUser(database, event.organizerId, "organizer");
       database.prepare(
@@ -180,6 +216,12 @@ export function createSQLiteRepository(database) {
       return mapBooking(database.prepare(
         "SELECT id, reference, attendee_id, event_id, tier_id, quantity, total_price_cents, status, transaction_id FROM bookings WHERE reference = ?"
       ).get(reference.toUpperCase()));
+    },
+
+    async listBookingsForAttendee(attendeeId) {
+      return database.prepare(
+        "SELECT id, reference, attendee_id, event_id, tier_id, quantity, total_price_cents, status, transaction_id FROM bookings WHERE attendee_id = ? ORDER BY rowid DESC"
+      ).all(attendeeId).map(mapBooking);
     },
 
     async updateBooking(booking) {
