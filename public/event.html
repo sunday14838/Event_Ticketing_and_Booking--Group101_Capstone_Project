@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Naija Tickets - Event</title>
+    <link rel="stylesheet" href="./css/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-row">
+        <a class="brand" href="./index.html">Naija Tickets</a>
+        <a class="text-link" href="./index.html">Browse events</a>
+      </div>
+    </header>
+
+    <main class="container">
+      <p id="event-status" class="status" role="status"></p>
+      <article id="event-details"></article>
+
+      <section id="ticket-section" class="ticket-section" aria-labelledby="ticket-heading" hidden>
+        <h2 id="ticket-heading" class="section-heading">Choose tickets</h2>
+        <div id="tier-list" class="tier-grid"></div>
+
+        <form id="booking-form" class="booking-panel" hidden>
+          <div class="quantity-field">
+            <label for="quantity">Quantity</label>
+            <div class="stepper">
+              <button id="decrease-quantity" type="button" aria-label="Decrease quantity">−</button>
+              <input id="quantity" name="quantity" type="number" min="1" max="10" value="1" required>
+              <button id="increase-quantity" type="button" aria-label="Increase quantity">+</button>
+            </div>
+          </div>
+          <p id="booking-total" class="booking-total"></p>
+          <button id="book-button" class="button" type="submit">Reserve tickets</button>
+        </form>
+      </section>
+
+      <section id="checkout" class="checkout" aria-labelledby="checkout-heading" hidden>
+        <h2 id="checkout-heading" class="section-heading">Checkout</h2>
+        <p id="hold-countdown" class="countdown" role="timer"></p>
+        <div id="checkout-summary"></div>
+        <p id="payment-error" class="error" role="alert" hidden></p>
+
+        <form id="payment-form" class="payment-form">
+          <div class="field">
+            <label for="card-number">Mock card number</label>
+            <input id="card-number" name="cardNumber" type="text" inputmode="numeric" autocomplete="off"
+              placeholder="4242 4242 4242 4242" required>
+          </div>
+          <label class="checkbox-label" for="decline-payment">
+            <input id="decline-payment" name="decline" type="checkbox">
+            Decline this mock payment (test)
+          </label>
+          <button id="pay-button" class="button" type="submit">Pay now</button>
+        </form>
+        <p id="payment-success" class="success" role="status" hidden></p>
+      </section>
+    </main>
+
+    <script type="module" src="./js/pages/event.js"></script>
+  </body>
+</html>
