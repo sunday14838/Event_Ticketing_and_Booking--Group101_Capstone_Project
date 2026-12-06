@@ -7,14 +7,16 @@ import { createHttpServer } from "./http/app.js";
 import { createSQLiteRepository } from "./repositories/sqlite.js";
 import { createEventService } from "./services/eventService.js";
 import { createBookingService } from "./services/bookingService.js";
+import { createAuthService } from "./services/authService.js";
 import { charge } from "./lib/mockPaymentGateway.js";
 
 export function startServer(port = PORT) {
   const database = createConnection();
   const repository = createSQLiteRepository(database);
+  const authService = createAuthService(repository);
   const eventService = createEventService(repository);
   const bookingService = createBookingService(repository, { charge });
-  const server = createHttpServer({ eventService, bookingService });
+  const server = createHttpServer({ authService, eventService, bookingService });
 
   server.once("close", () => database.close());
   server.listen(port, () => {

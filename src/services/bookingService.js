@@ -4,7 +4,7 @@ import { newId, newReference } from "../domain/ids.js";
 
 function requireUserId(userId) {
   if (typeof userId !== "string" || userId.trim().length === 0) {
-    throw new DomainError("The x-user-id header is required.", "UNAUTHENTICATED");
+    throw new DomainError("An authenticated user is required.", "UNAUTHENTICATED");
   }
 
   return userId.trim();
@@ -26,7 +26,7 @@ function requireObject(value, label) {
 
 function assertBookingOwner(booking, userId) {
   if (booking.attendeeId !== userId) {
-    throw new DomainError("This booking belongs to another user.", "FORBIDDEN");
+    throw new DomainError("Booking not found.", "NOT_FOUND");
   }
 }
 
@@ -93,6 +93,20 @@ export function createBookingService(repository, paymentGateway) {
 
       await repository.createBooking(booking);
 
+      return booking;
+    },
+
+    async listBookings(userId) {
+      const attendeeId = requireUserId(userId);
+      return repository.listBookingsForAttendee(attendeeId);
+    },
+
+    async getBooking(userId, reference) {
+      const attendeeId = requireUserId(userId);
+      const booking = await repository.getBooking(requireReference(reference));
+      if (!booking || booking.attendeeId !== attendeeId) {
+        throw new DomainError("Booking not found.", "NOT_FOUND");
+      }
       return booking;
     },
 

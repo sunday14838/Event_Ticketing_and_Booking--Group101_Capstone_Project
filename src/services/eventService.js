@@ -4,7 +4,7 @@ import { searchEvents } from "../domain/eventSearch.js";
 
 function requireUserId(userId) {
   if (typeof userId !== "string" || userId.trim().length === 0) {
-    throw new DomainError("The x-user-id header is required.", "UNAUTHENTICATED");
+    throw new DomainError("An authenticated user is required.", "UNAUTHENTICATED");
   }
 
   return userId.trim();
@@ -157,6 +157,18 @@ export function createEventService(repository) {
       return repository.updateEvent({ ...event, published: true });
     },
 
+    async unpublishEvent(userId, eventId) {
+      const organizerId = requireUserId(userId);
+      const event = await repository.getEvent(eventId);
+
+      if (!event) {
+        throw new DomainError("Event not found.", "NOT_FOUND");
+      }
+
+      assertOwner(event, organizerId);
+      return repository.updateEvent({ ...event, published: false });
+    },
+
     async listEvents(criteria = {}, sortBy = "date") {
       requireObject(criteria, "Search criteria");
 
@@ -174,6 +186,18 @@ export function createEventService(repository) {
       })));
 
       return searchEvents(summaries, normalizeSearchCriteria(criteria), sortBy);
+    },
+
+    async getEvent(eventId) {
+      const event = await repository.getEvent(eventId);
+      if (!event || !event.published) {
+        throw new DomainError("Event not found.", "NOT_FOUND");
+      }
+
+      return {
+        ...event,
+        tiers: await repository.listTiersForEvent(eventId)
+      };
     }
   };
 }
