@@ -32,6 +32,7 @@ test("SQLite credentials persist only a password hash and public sessions exclud
       password: "correct-horse-42",
       role: "attendee"
     });
+
     const storedUser = await repository.getUserByEmail("private@example.com");
 
     assert.match(storedUser.passwordHash, /^scrypt\$/);
@@ -42,6 +43,22 @@ test("SQLite credentials persist only a password hash and public sessions exclud
       email: "private@example.com",
       password: "correct-horse-42"
     })).user.id, session.user.id);
+  } finally {
+    database.close();
+  }
+});
+
+test("public signup cannot assign the staff role", async () => {
+  const database = createConnection(":memory:");
+  try {
+    const repository = createSQLiteRepository(database);
+    const authService = createAuthService(repository);
+
+    await assert.rejects(authService.signup({
+      email: "staff@example.com",
+      password: "correct-horse-42",
+      role: "staff"
+    }), { code: "VALIDATION" });
   } finally {
     database.close();
   }

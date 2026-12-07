@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Naija Tickets - Staff Check-in</title>
+    <link rel="stylesheet" href="./css/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-row">
+        <a class="brand" href="./index.html">Naija Tickets</a>
+        <nav class="site-nav" aria-label="Account navigation">
+          <a href="./index.html">Browse events</a>
+          <a href="./tickets.html">My tickets</a>
+        </nav>
+      </div>
+    </header>
+    <main class="container auth-layout">
+      <section class="page-heading">
+        <p class="eyebrow">Staff tools</p>
+        <h1>Ticket check-in</h1>
+      </section>
+      <p id="checkin-status" class="status" role="status">Checking staff access...</p>
+      <form id="checkin-form" class="form-panel form-stack" hidden>
+        <div class="field">
+          <label for="event-id">Event</label>
+          <select id="event-id" name="eventId" required>
+            <option value="">Select the event</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ticket-code">Scan or paste ticket code</label>
+          <input id="ticket-code" name="code" type="text" autocomplete="off" required>
+        </div>
+        <button id="checkin-button" class="button" type="submit">Check in ticket</button>
+      </form>
+    </main>
+    <script type="module" src="./js/pages/checkin.js"></script>
+  </body>
+</html>

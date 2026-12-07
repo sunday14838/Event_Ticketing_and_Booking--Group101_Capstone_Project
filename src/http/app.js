@@ -7,6 +7,8 @@ import { DomainError } from "../domain/errors.js";
 import { requireRole, requireUser } from "./guards.js";
 import { createRouter } from "./router.js";
 import { registerAuthRoutes } from "../routes/auth.js";
+import { applySecurityHeaders } from "./securityHeaders.js";
+import { createRateLimiter } from "../lib/rateLimit.js";
 
 const DEFAULT_PUBLIC_DIR = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -44,6 +46,12 @@ const ERROR_STATUS = {
   REFUND_FAILED: 502,
   BOOKING_EXPIRED: 410,
   OFFER_EXPIRED: 410,
+  INVALID: 400,
+  DUPLICATE_SCAN: 409,
+  BOOKING_CANCELLED: 409,
+  BOOKING_REFUNDED: 409,
+  EVENT_MISMATCH: 409,
+  RATE_LIMITED: 429,
   NOT_SOLD_OUT: 409,
   ALREADY_ON_WAITLIST: 409
 };
@@ -67,10 +75,11 @@ function sendError(response, error, headOnly = false) {
 
   const code = knownError ? error.code : "INTERNAL_ERROR";
   const message = knownError ? error.message : "An internal server error occurred.";
+  const errorBody = { code, message, ...(knownError ? error.details : {}) };
   sendJson(
     response,
     knownError ? (ERROR_STATUS[code] ?? 400) : 500,
-    { error: { code, message } },
+    { error: errorBody },
     headOnly
   );
 }
@@ -187,9 +196,12 @@ export function createApp({
   eventService,
   bookingService,
   authService,
-  waitlistService
+  waitlistService,
+  checkinService
 } = {}) {
   const router = createRouter();
+  const loginRateLimiter = createRateLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
+  const checkinRateLimiter = createRateLimiter({ limit: 30, windowMs: 60 * 1000 });
 
   router.add("GET", "/health", () => ({
     status: 200,
@@ -201,7 +213,7 @@ export function createApp({
       throw new TypeError("Event, booking, and auth services are required.");
     }
 
-    registerAuthRoutes(router, authService);
+    registerAuthRoutes(router, authService, loginRateLimiter);
 
     router.add("POST", "/api/events", async ({ request, body }) => ({
       status: 201,
@@ -267,12 +279,19 @@ export function createApp({
       )
     }));
 
-    router.add("GET", "/api/bookings", async ({ request }) => ({
-      status: 200,
-      body: await bookingService.listBookings(
+    router.add("GET", "/api/bookings", async ({ request }) => {
+      const bookings = await bookingService.listBookings(
         requireRole(requireUser(request), "attendee").id
-      )
-    }));
+      );
+      return {
+        status: 200,
+        body: checkinService
+          ? bookings.map((booking) => booking.status === "paid"
+            ? { ...booking, ticketCode: checkinService.createCode(booking) }
+            : booking)
+          : bookings
+      };
+    });
 
     router.add("GET", "/api/bookings/:reference", async ({ request, params }) => ({
       status: 200,
@@ -331,10 +350,25 @@ export function createApp({
         )
       }));
     }
+
+    if (checkinService) {
+      router.add("POST", "/api/checkin", async ({ request, body }) => {
+        checkinRateLimiter.consume(request.socket.remoteAddress ?? "unknown");
+        requireRole(requireUser(request), "staff");
+        if (typeof body?.eventId !== "string" || body.eventId.trim().length === 0) {
+          throw new DomainError("Event id is required for check-in.", "VALIDATION");
+        }
+        return {
+          status: 200,
+          body: await checkinService.checkIn(body?.code, body.eventId)
+        };
+      });
+    }
   }
 
   return async function app(request, response) {
     const headOnly = request.method === "HEAD";
+    applySecurityHeaders(response);
 
     try {
       let url;

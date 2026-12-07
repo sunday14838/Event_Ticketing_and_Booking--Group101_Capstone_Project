@@ -45,6 +45,18 @@ async function renderBooking(booking) {
     }, "View event")
   ]);
 
+  if (booking.status === "paid" && booking.ticketCode) {
+    const qrCanvas = el("canvas", {
+      className: "ticket-qr-canvas",
+      "aria-label": `QR ticket for booking ${booking.reference}`
+    });
+    await window.QRCode.toCanvas(qrCanvas, booking.ticketCode);
+    card.appendChild(el("div", { className: "ticket-qr" }, [
+      el("p", { className: "event-city", textContent: "Scan at the door" }),
+      qrCanvas
+    ]));
+  }
+
   if (booking.status === "pending" || booking.status === "paid") {
     const cancelButton = el("button", {
       className: "button button-danger",

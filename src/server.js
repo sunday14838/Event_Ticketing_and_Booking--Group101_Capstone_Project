@@ -10,6 +10,7 @@ import { createBookingService } from "./services/bookingService.js";
 import { createAuthService } from "./services/authService.js";
 import { createSeatService } from "./services/seatService.js";
 import { createWaitlistService } from "./services/waitlistService.js";
+import { createCheckinService } from "./services/checkinService.js";
 import { systemClock } from "./lib/clock.js";
 import { startMaintenance } from "./jobs/maintenance.js";
 import { charge, refund } from "./lib/mockPaymentGateway.js";
@@ -27,11 +28,13 @@ export function startServer(port = PORT) {
     clock: systemClock,
     seatService
   });
+  const checkinService = createCheckinService(repository, { clock: systemClock });
   const server = createHttpServer({
     authService,
     eventService,
     bookingService,
-    waitlistService
+    waitlistService,
+    checkinService
   });
 
   const maintenanceTimer = startMaintenance({

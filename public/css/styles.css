@@ -423,6 +423,18 @@ button:disabled {
   margin: 4px 0;
 }
 
+.ticket-qr {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.ticket-qr-canvas {
+  width: min(270px, 100%);
+  height: auto;
+  image-rendering: pixelated;
+}
+
 @media (max-width: 850px) {
   .filters,
   .payment-form,

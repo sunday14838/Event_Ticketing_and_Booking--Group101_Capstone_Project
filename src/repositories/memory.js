@@ -138,6 +138,22 @@ export function createMemoryRepository() {
       return updated;
     },
 
+    async transitionPaidBookingToCheckedIn(reference, checkedInAt, expectedEventId) {
+      const normalizedReference = reference.toUpperCase();
+      const booking = bookings.get(normalizedReference);
+      if (
+        !booking ||
+        booking.status !== "paid" ||
+        (expectedEventId !== undefined && booking.eventId !== expectedEventId)
+      ) {
+        return null;
+      }
+
+      const updated = { ...booking, status: "checked_in", checkedInAt };
+      bookings.set(normalizedReference, updated);
+      return updated;
+    },
+
     async listExpiredPendingBookings(cutoff) {
       const cutoffTime = Date.parse(cutoff);
       return Array.from(bookings.values()).filter((booking) =>
