@@ -3,7 +3,7 @@ import { newId } from "../domain/ids.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
 import { assertTokenSecret, signToken } from "../lib/token.js";
 
-const ALLOWED_ROLES = new Set(["attendee", "organizer", "staff"]);
+const ALLOWED_ROLES = new Set(["attendee", "organizer"]);
 const INVALID_CREDENTIALS = "Email or password is incorrect.";
 
 function normalizeEmail(email) {
@@ -52,7 +52,7 @@ export function createAuthService(repository) {
 
       const role = details.role ?? "attendee";
       if (!ALLOWED_ROLES.has(role)) {
-        throw new DomainError("Role must be attendee, organizer, or staff.", "VALIDATION");
+        throw new DomainError("Role must be attendee or organizer.", "VALIDATION");
       }
 
       if (await repository.getUserByEmail(email)) {

@@ -106,6 +106,10 @@ export function acceptWaitlistOffer(entryId) {
   });
 }
 
+export function checkInTicket(details) {
+  return apiRequest("/checkin", { method: "POST", body: details });
+}
+
 export function createEvent(details) {
   return apiRequest("/events", { method: "POST", body: details });
 }

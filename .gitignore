@@ -47,4 +47,5 @@ docs/*
 !docs/architecture.md
 !docs/api-examples.md
 !docs/ai-log.md
+!docs/security-checklist.md
 README.md

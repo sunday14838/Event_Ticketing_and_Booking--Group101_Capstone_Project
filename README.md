@@ -81,14 +81,20 @@ Install dependencies:
 npm ci
 ```
 
-Before starting the server, set a private `JWT_SECRET` environment variable
-used to sign and verify login tokens. Do not commit the secret to the
-repository. For example, in PowerShell:
+Before starting the server, set private `JWT_SECRET` and
+`TICKET_TOKEN_SECRET` environment variables. They sign login and ticket
+tokens separately; never reuse either value or commit them to the repository.
+For example, in PowerShell:
 
 ```powershell
 $env:JWT_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:TICKET_TOKEN_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
 npm start
 ```
+
+See [.env.example](.env.example) for the required variable names and
+[docs/security-checklist.md](docs/security-checklist.md) for the security
+controls.
 
 ## Available Commands
 

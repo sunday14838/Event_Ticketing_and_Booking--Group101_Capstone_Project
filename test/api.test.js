@@ -98,8 +98,6 @@ test("REST API supports event publishing, booking, payment retries, and cancella
   await createAccount("organizer-2", "organizer2@example.com", "organizer");
   const attendee = await createAccount("attendee-1", "attendee@example.com", "attendee");
   await createAccount("attendee-2", "attendee2@example.com", "attendee");
-  await createAccount("staff-1", "staff@example.com", "staff");
-
   const loginResponse = await request("/api/auth/login", {
     method: "POST",
     body: { email: "ORGANIZER@example.com", password: "correct-horse-42" }

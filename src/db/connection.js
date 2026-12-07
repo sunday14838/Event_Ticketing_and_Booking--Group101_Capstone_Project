@@ -20,17 +20,18 @@ export function createConnection(databasePath = DEFAULT_DATABASE_PATH) {
   const database = new DatabaseSync(filename);
   database.exec("PRAGMA foreign_keys = ON");
   database.exec(schema);
-  migrateBuildEightColumns(database);
+  migrateBookingColumns(database);
 
   return database;
 }
 
-function migrateBuildEightColumns(database) {
+function migrateBookingColumns(database) {
   const bookingColumns = new Set(
     database.prepare("PRAGMA table_info(bookings)").all().map((column) => column.name)
   );
   const additions = [
     ["created_at", "TEXT"],
+    ["checked_in_at", "TEXT"],
     ["expired_at", "TEXT"],
     ["refund_amount_cents", "INTEGER"],
     ["refund_id", "TEXT"]

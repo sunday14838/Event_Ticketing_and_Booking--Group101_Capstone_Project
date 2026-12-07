@@ -48,6 +48,7 @@ function mapBooking(row) {
     status: row.status,
     transactionId: row.transaction_id ?? undefined,
     createdAt: row.created_at,
+    checkedInAt: row.checked_in_at ?? undefined,
     expiredAt: row.expired_at ?? undefined,
     refundAmountCents: row.refund_amount_cents ?? undefined,
     refundId: row.refund_id ?? undefined
@@ -69,7 +70,7 @@ function mapWaitlistEntry(row) {
   };
 }
 
-const BOOKING_SELECT = "SELECT id, reference, attendee_id, event_id, tier_id, quantity, total_price_cents, status, transaction_id, created_at, expired_at, refund_amount_cents, refund_id FROM bookings";
+const BOOKING_SELECT = "SELECT id, reference, attendee_id, event_id, tier_id, quantity, total_price_cents, status, transaction_id, created_at, checked_in_at, expired_at, refund_amount_cents, refund_id FROM bookings";
 const WAITLIST_SELECT = "SELECT id, event_id, tier_id, attendee_id, quantity, status, joined_at, offered_at, offer_expires_at, booking_reference FROM waitlist_entries";
 
 function insertUser(database, userId, role) {
@@ -308,6 +309,19 @@ export function createSQLiteRepository(database) {
       const result = database.prepare(
         `UPDATE bookings SET ${assignments.join(", ")} WHERE reference = ? AND status = ?`
       ).run(...values, reference.toUpperCase(), expectedStatus);
+      return result.changes === 0
+        ? null
+        : this.getBooking(reference);
+    },
+
+    async transitionPaidBookingToCheckedIn(reference, checkedInAt, expectedEventId) {
+      const eventCondition = expectedEventId === undefined ? "" : " AND event_id = ?";
+      const values = expectedEventId === undefined
+        ? [checkedInAt, reference.toUpperCase()]
+        : [checkedInAt, reference.toUpperCase(), expectedEventId];
+      const result = database.prepare(
+        `UPDATE bookings SET status = 'checked_in', checked_in_at = ? WHERE reference = ?${eventCondition} AND status = 'paid'`
+      ).run(...values);
       return result.changes === 0
         ? null
         : this.getBooking(reference);
