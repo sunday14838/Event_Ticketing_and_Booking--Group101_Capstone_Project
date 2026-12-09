@@ -7,7 +7,7 @@ import {
   listWaitlistOffers
 } from "../api.js";
 import { el, formatPriceCents } from "../ui.js";
-import { getToken } from "../session.js";
+import { getToken, clearSession } from "../session.js";
 
 const status = document.querySelector("#tickets-status");
 const ticketList = document.querySelector("#ticket-list");
@@ -187,4 +187,26 @@ async function loadTickets() {
   }
 }
 
+function logout() {
+  const logoutButton = document.querySelector("#logout-button");
+  const loginLink = document.querySelector("#login-link");
+  const isLoggedIn = Boolean(getToken());
+
+  if (loginLink) {
+    loginLink.hidden = isLoggedIn;
+  }
+
+  if (!logoutButton) {
+    return;
+  }
+
+  logoutButton.hidden = !isLoggedIn;
+  logoutButton.addEventListener("click", () => {
+    clearSession();
+    window.location.href = "./login.html";
+  });
+}
+
+
 loadTickets();
+logout();

@@ -7,7 +7,7 @@ import {
   pay
 } from "../api.js";
 import { el, formatPriceCents } from "../ui.js";
-import { getToken } from "../session.js";
+import { getToken, clearSession } from "../session.js";
 
 const eventStatus = document.querySelector("#event-status");
 const eventDetails = document.querySelector("#event-details");
@@ -309,4 +309,27 @@ paymentForm.addEventListener("submit", async (event) => {
   }
 });
 
+
+function logout() {
+  const logoutButton = document.querySelector("#logout-button");
+  const loginLink = document.querySelector("#login-link");
+  const isLoggedIn = Boolean(getToken());
+
+  if (loginLink) {
+    loginLink.hidden = isLoggedIn;
+  }
+
+  if (!logoutButton) {
+    return;
+  }
+
+  logoutButton.hidden = !isLoggedIn;
+  logoutButton.addEventListener("click", () => {
+    clearSession();
+    window.location.href = "./login.html";
+  });
+}
+
+
 loadEvent();
+logout();

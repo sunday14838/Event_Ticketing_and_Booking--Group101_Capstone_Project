@@ -1,5 +1,5 @@
 import { checkInTicket, getCurrentUser, listEvents } from "../api.js";
-import { getToken } from "../session.js";
+import { getToken, clearSession } from "../session.js";
 
 const status = document.querySelector("#checkin-status");
 const form = document.querySelector("#checkin-form");
@@ -50,4 +50,27 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
+
+function logout() {
+  const logoutButton = document.querySelector("#logout-button");
+  const loginLink = document.querySelector("#login-link");
+  const isLoggedIn = Boolean(getToken());
+
+  if (loginLink) {
+    loginLink.hidden = isLoggedIn;
+  }
+
+  if (!logoutButton) {
+    return;
+  }
+
+  logoutButton.hidden = !isLoggedIn;
+  logoutButton.addEventListener("click", () => {
+    clearSession();
+    window.location.href = "./login.html";
+  });
+}
+
+
 initialize();
+logout();
