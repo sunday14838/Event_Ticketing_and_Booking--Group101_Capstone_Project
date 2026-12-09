@@ -1,5 +1,5 @@
 import { addTier, createEvent, getCurrentUser, publishEvent, unpublishEvent } from "../api.js";
-import { clearSession } from "../session.js";
+import { clearSession, getToken } from "../session.js";
 
 const status = document.querySelector("#organizer-status");
 const eventForm = document.querySelector("#event-form");
@@ -125,7 +125,20 @@ unpublishButton.addEventListener("click", async () => {
 });
 
 function logout() {
-  document.querySelector("#logout-button").addEventListener("click", () => {
+  const logoutButton = document.querySelector("#logout-button");
+  const loginLink = document.querySelector("#login-link");
+  const isLoggedIn = Boolean(getToken());
+
+  if (loginLink) {
+    loginLink.hidden = isLoggedIn;
+  }
+
+  if (!logoutButton) {
+    return;
+  }
+
+  logoutButton.hidden = !isLoggedIn;
+  logoutButton.addEventListener("click", () => {
     clearSession();
     window.location.href = "./login.html";
   });

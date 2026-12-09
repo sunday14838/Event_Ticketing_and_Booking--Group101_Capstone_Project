@@ -188,7 +188,20 @@ async function loadTickets() {
 }
 
 function logout() {
-  document.querySelector("#logout-button").addEventListener("click", () => {
+  const logoutButton = document.querySelector("#logout-button");
+  const loginLink = document.querySelector("#login-link");
+  const isLoggedIn = Boolean(getToken());
+
+  if (loginLink) {
+    loginLink.hidden = isLoggedIn;
+  }
+
+  if (!logoutButton) {
+    return;
+  }
+
+  logoutButton.hidden = !isLoggedIn;
+  logoutButton.addEventListener("click", () => {
     clearSession();
     window.location.href = "./login.html";
   });

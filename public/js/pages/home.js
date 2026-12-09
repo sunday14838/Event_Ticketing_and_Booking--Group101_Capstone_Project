@@ -1,6 +1,6 @@
 import { listEvents } from "../api.js";
 import { el, formatPriceCents } from "../ui.js";
-import { clearSession } from "../session.js";
+import { clearSession, getToken } from "../session.js";
 
 const filterForm = document.querySelector("#event-filters");
 const citySelect = document.querySelector("#city");
@@ -69,10 +69,24 @@ filterForm.addEventListener("submit", (event) => {
 });
 
 function logout() {
-  document.querySelector("#logout-button").addEventListener("click", () => {
+  const logoutButton = document.querySelector("#logout-button");
+  const loginLink = document.querySelector("#login-link");
+  const isLoggedIn = Boolean(getToken());
+
+  if (loginLink) {
+    loginLink.hidden = isLoggedIn;
+  }
+
+  if (!logoutButton) {
+    return;
+  }
+
+  logoutButton.hidden = !isLoggedIn;
+  logoutButton.addEventListener("click", () => {
     clearSession();
     window.location.href = "./login.html";
   });
+
 }
 
 loadEvents();

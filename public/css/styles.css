@@ -54,10 +54,18 @@ body {
   gap: 18px;
 }
 
-.site-nav a {
+.site-nav a, .site-nav button {
   color: var(--green);
   font-weight: 700;
   text-decoration: none;
+}
+
+.site-nav button {
+  background: none;
+  border: none;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .brand {
