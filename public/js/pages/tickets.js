@@ -7,7 +7,7 @@ import {
   listWaitlistOffers
 } from "../api.js";
 import { el, formatPriceCents } from "../ui.js";
-import { getToken, clearSession } from "../session.js";
+import { getToken, clearSession, getStoredUser } from "../session.js";
 
 const status = document.querySelector("#tickets-status");
 const ticketList = document.querySelector("#ticket-list");
@@ -207,6 +207,21 @@ function logout() {
   });
 }
 
+function updateRoleLinks() {
+  const user = getToken() ? getStoredUser() : null;
+  const createEventLink = document.querySelector("#create-event-link");
+  const staffNavLink = document.querySelector("#staff-nav-link");
+
+  if (createEventLink) {
+    createEventLink.hidden = !user || user.role !== "organizer";
+  }
+
+  if (staffNavLink) {
+    staffNavLink.hidden = !user || user.role !== "staff";
+  }
+}
+
+updateRoleLinks();
 
 loadTickets();
 logout();

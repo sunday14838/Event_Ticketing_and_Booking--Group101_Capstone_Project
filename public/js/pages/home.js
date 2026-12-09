@@ -1,6 +1,6 @@
 import { listEvents } from "../api.js";
 import { el, formatPriceCents } from "../ui.js";
-import { clearSession, getToken } from "../session.js";
+import { clearSession, getToken, getStoredUser } from "../session.js";
 
 const filterForm = document.querySelector("#event-filters");
 const citySelect = document.querySelector("#city");
@@ -89,5 +89,15 @@ function logout() {
 
 }
 
+function updateRoleLinks() {
+  const user = getToken() ? getStoredUser() : null;
+  const createEventLink = document.querySelector("#create-event-link");
+
+  if (createEventLink) {
+    createEventLink.hidden = !user || user.role !== "organizer";
+  }
+}
+
+updateRoleLinks();
 loadEvents();
 logout();
