@@ -1,5 +1,6 @@
 import { listEvents } from "../api.js";
 import { el, formatPriceCents } from "../ui.js";
+import { clearSession } from "../session.js";
 
 const filterForm = document.querySelector("#event-filters");
 const citySelect = document.querySelector("#city");
@@ -67,4 +68,12 @@ filterForm.addEventListener("submit", (event) => {
   loadEvents();
 });
 
+function logout() {
+  document.querySelector("#logout-button").addEventListener("click", () => {
+    clearSession();
+    window.location.href = "./login.html";
+  });
+}
+
 loadEvents();
+logout();

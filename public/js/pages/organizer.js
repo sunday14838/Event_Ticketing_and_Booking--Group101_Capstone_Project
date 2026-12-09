@@ -1,4 +1,5 @@
 import { addTier, createEvent, getCurrentUser, publishEvent, unpublishEvent } from "../api.js";
+import { clearSession } from "../session.js";
 
 const status = document.querySelector("#organizer-status");
 const eventForm = document.querySelector("#event-form");
@@ -123,4 +124,13 @@ unpublishButton.addEventListener("click", async () => {
   }
 });
 
+function logout() {
+  document.querySelector("#logout-button").addEventListener("click", () => {
+    clearSession();
+    window.location.href = "./login.html";
+  });
+}
+
+
 checkOrganizer();
+logout();
