@@ -7,7 +7,7 @@ export function requireUser(request) {
     ? /^Bearer ([^\s]+)$/i.exec(authorization)
     : null;
   if (!match) {
-    throw new DomainError("A valid bearer token is required.", "UNAUTHENTICATED");
+    throw new DomainError("You must be logged in to perform this action.", "UNAUTHENTICATED");
   }
 
   const claims = verifyToken(match[1]);
